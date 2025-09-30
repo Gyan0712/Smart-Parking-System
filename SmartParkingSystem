@@ -1,0 +1,284 @@
+import java.util.*;
+import java.time.*;
+
+// Main class
+public class SmartParkingSystem {
+
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+
+        // Initialize Parking Lot and Service
+        ParkingLot lot = new ParkingLot("City Center Parking", 5, 10, 3);
+        ParkingService service = new ParkingService(lot);
+
+        System.out.println("Welcome to " + lot.getLotName() + "!");
+
+        while (true) {
+            printMenu();
+            int choice = -1;
+            try {
+                choice = scanner.nextInt();
+                scanner.nextLine(); // consume newline
+            } catch (InputMismatchException e) {
+                System.out.println("Invalid input. Please enter a number.");
+                scanner.nextLine();
+                continue;
+            }
+
+            switch (choice) {
+                case 1:
+                    parkVehicle(scanner, service);
+                    break;
+                case 2:
+                    leaveVehicle(scanner, service);
+                    break;
+                case 3:
+                    listAvailableSlots(service);
+                    break;
+                case 4:
+                    viewVehicleDetails(scanner, service);
+                    break;
+                case 5:
+                    viewTransactionHistory(service);
+                    break;
+                case 6:
+                    System.out.println("Thank you for using Smart Parking System. Exiting...");
+                    scanner.close();
+                    return;
+                default:
+                    System.out.println("Invalid choice. Enter 1-6.");
+            }
+        }
+    }
+
+    private static void printMenu() {
+        System.out.println("\n===== Smart Parking Management System =====");
+        System.out.println("1. Park Vehicle");
+        System.out.println("2. Leave Vehicle");
+        System.out.println("3. List Available Slots");
+        System.out.println("4. View Vehicle Details");
+        System.out.println("5. View Transaction History");
+        System.out.println("6. Exit");
+        System.out.print("Select an option: ");
+    }
+
+    private static void parkVehicle(Scanner scanner, ParkingService service) {
+        System.out.println("Select Vehicle Type:\n1. Car\n2. Bike\n3. Electric Car");
+        int typeChoice = -1;
+        try {
+            typeChoice = scanner.nextInt();
+            scanner.nextLine();
+        } catch (InputMismatchException e) {
+            System.out.println("Invalid type input.");
+            scanner.nextLine();
+            return;
+        }
+
+        System.out.print("Enter Plate Number: ");
+        String plate = scanner.nextLine();
+        System.out.print("Enter Owner Name: ");
+        String owner = scanner.nextLine();
+
+        Vehicle vehicle;
+        switch (typeChoice) {
+            case 1: vehicle = new Car(plate, owner); break;
+            case 2: vehicle = new Bike(plate, owner); break;
+            case 3: vehicle = new ElectricCar(plate, owner); break;
+            default:
+                System.out.println("Invalid vehicle type.");
+                return;
+        }
+
+        try {
+            ParkingSlot parkedSlot = service.parkVehicle(vehicle);
+            System.out.println("Vehicle parked at slot: " + parkedSlot.getSlotID());
+        } catch (NoAvailableSlotException | InvalidSlotTypeException e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+    }
+
+    private static void leaveVehicle(Scanner scanner, ParkingService service) {
+        System.out.print("Enter Plate Number of vehicle leaving: ");
+        String plate = scanner.nextLine();
+        try {
+            Transaction t = service.leaveVehicle(plate);
+            System.out.println("Vehicle left successfully.\n" + t);
+        } catch (VehicleNotFoundException e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+    }
+
+    private static void listAvailableSlots(ParkingService service) {
+        List<ParkingSlot> slots = service.getAvailableSlots();
+        if (slots.isEmpty()) {
+            System.out.println("Parking lot full.");
+        } else {
+            System.out.println("Available Slots:");
+            for (ParkingSlot slot : slots) {
+                System.out.println("Slot ID: " + slot.getSlotID() + ", Type: " + slot.getSlotType());
+            }
+        }
+    }
+
+    private static void viewVehicleDetails(Scanner scanner, ParkingService service) {
+        System.out.print("Enter Plate Number: ");
+        String plate = scanner.nextLine();
+        service.findVehicleSlot(plate).ifPresentOrElse(
+            slot -> {
+                System.out.println("Vehicle Found: " + slot.getVehicle());
+                System.out.println("Parked at Slot: " + slot.getSlotID());
+            },
+            () -> System.out.println("No vehicle found with that plate.")
+        );
+    }
+
+    private static void viewTransactionHistory(ParkingService service) {
+        List<Transaction> transactions = service.getTransactions();
+        if (transactions.isEmpty()) {
+            System.out.println("No transactions yet.");
+        } else {
+            System.out.println("--- Transaction History ---");
+            for (Transaction t : transactions) {
+                System.out.println(t);
+            }
+        }
+    }
+
+    // =================== MODELS ===================
+
+    static abstract class Vehicle {
+        protected String plateNumber;
+        protected String ownerName;
+        public Vehicle(String plate, String owner) {
+            this.plateNumber = plate;
+            this.ownerName = owner;
+        }
+        public String getPlateNumber() { return plateNumber; }
+        public String getOwnerName() { return ownerName; }
+        @Override
+        public String toString() {
+            return getClass().getSimpleName() + " {Plate='" + plateNumber + "', Owner='" + ownerName + "'}";
+        }
+    }
+
+    static class Car extends Vehicle { public Car(String plate, String owner){super(plate, owner);} }
+    static class Bike extends Vehicle { public Bike(String plate, String owner){super(plate, owner);} }
+    static class ElectricCar extends Vehicle { public ElectricCar(String plate, String owner){super(plate, owner);} }
+
+    static class ParkingLot {
+        private String lotName;
+        private int carSlots, bikeSlots, electricSlots;
+        public ParkingLot(String name, int car, int bike, int electric) {
+            this.lotName = name; this.carSlots = car; this.bikeSlots = bike; this.electricSlots = electric;
+        }
+        public String getLotName() { return lotName; }
+        public int getCarSlots() { return carSlots; }
+        public int getBikeSlots() { return bikeSlots; }
+        public int getElectricSlots() { return electricSlots; }
+        public void decrementSlot(String type) {
+            switch (type) {
+                case "Car": carSlots--; break;
+                case "Bike": bikeSlots--; break;
+                case "ElectricCar": electricSlots--; break;
+            }
+        }
+        public void incrementSlot(String type) {
+            switch (type) {
+                case "Car": carSlots++; break;
+                case "Bike": bikeSlots++; break;
+                case "ElectricCar": electricSlots++; break;
+            }
+        }
+    }
+
+    static class ParkingSlot {
+        private static int counter = 1;
+        private int slotID;
+        private String slotType;
+        private Vehicle vehicle;
+        public ParkingSlot(String type, Vehicle v) {
+            this.slotID = counter++;
+            this.slotType = type;
+            this.vehicle = v;
+        }
+        public int getSlotID() { return slotID; }
+        public String getSlotType() { return slotType; }
+        public Vehicle getVehicle() { return vehicle; }
+    }
+
+    static class Transaction {
+        private Vehicle vehicle;
+        private LocalDateTime inTime, outTime;
+        public Transaction(Vehicle v, LocalDateTime inTime, LocalDateTime outTime) {
+            this.vehicle = v; this.inTime = inTime; this.outTime = outTime;
+        }
+        @Override
+        public String toString() {
+            Duration duration = Duration.between(inTime, outTime);
+            return vehicle + ", Duration=" + duration.toMinutes() + " minutes";
+        }
+    }
+
+    // =================== EXCEPTIONS ===================
+
+    static class NoAvailableSlotException extends Exception { public NoAvailableSlotException(String msg){super(msg);} }
+    static class InvalidSlotTypeException extends Exception { public InvalidSlotTypeException(String msg){super(msg);} }
+    static class VehicleNotFoundException extends Exception { public VehicleNotFoundException(String msg){super(msg);} }
+
+    // =================== SERVICE ===================
+
+    static class ParkingService {
+        private ParkingLot lot;
+        private List<ParkingSlot> slots;
+        private List<Transaction> transactions;
+        private Map<String, LocalDateTime> parkedTime;
+
+        public ParkingService(ParkingLot lot) {
+            this.lot = lot;
+            this.slots = new ArrayList<>();
+            this.transactions = new ArrayList<>();
+            this.parkedTime = new HashMap<>();
+        }
+
+        public ParkingSlot parkVehicle(Vehicle vehicle) throws NoAvailableSlotException, InvalidSlotTypeException {
+            String type = vehicle.getClass().getSimpleName();
+            boolean available = false;
+            switch (type) {
+                case "Car": available = lot.getCarSlots() > 0; break;
+                case "Bike": available = lot.getBikeSlots() > 0; break;
+                case "ElectricCar": available = lot.getElectricSlots() > 0; break;
+                default: throw new InvalidSlotTypeException("Unknown vehicle type");
+            }
+            if (!available) throw new NoAvailableSlotException(type + " slots full");
+
+            lot.decrementSlot(type);
+            ParkingSlot slot = new ParkingSlot(type, vehicle);
+            slots.add(slot);
+            parkedTime.put(vehicle.getPlateNumber(), LocalDateTime.now());
+            return slot;
+        }
+
+        public Transaction leaveVehicle(String plate) throws VehicleNotFoundException {
+            for (Iterator<ParkingSlot> it = slots.iterator(); it.hasNext(); ) {
+                ParkingSlot slot = it.next();
+                if (slot.getVehicle().getPlateNumber().equals(plate)) {
+                    it.remove();
+                    lot.incrementSlot(slot.getSlotType());
+                    LocalDateTime inTime = parkedTime.remove(plate);
+                    LocalDateTime outTime = LocalDateTime.now();
+                    Transaction t = new Transaction(slot.getVehicle(), inTime, outTime);
+                    transactions.add(t);
+                    return t;
+                }
+            }
+            throw new VehicleNotFoundException("Vehicle not found");
+        }
+
+        public List<ParkingSlot> getAvailableSlots() { return new ArrayList<>(slots); }
+        public List<Transaction> getTransactions() { return transactions; }
+
+        public Optional<ParkingSlot> findVehicleSlot(String plate) {
+            return slots.stream().filter(s -> s.getVehicle().getPlateNumber().equals(plate)).findFirst();
+        }
+    }
+}
